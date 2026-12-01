@@ -1,4 +1,4 @@
-import type { SynapseWriteObject } from "../types/shared.types.js";
+import type { FieldMappings, SynapseWriteObject } from "../types/shared.types.js";
 import type {
     AdditionalParseOptions,
     Agent,
@@ -15,7 +15,8 @@ import type {
     OutputLocation,
     RootType,
     SemanticFlowExport,
-    SynapseDocumentRoot
+    SynapseDocumentRoot,
+    TranslationSchema
 } from "../types/flow.types.js";
 import { waitWithDeadline } from "../delivery/deadline.js";
 import type { PublishedTaskEntry } from "../delivery/taskDelivery.js";
@@ -32,6 +33,16 @@ const SHARED_TYPE_BY_ROOT_TYPE: Record<RootType, SynapseDocumentRoot["type"]> = 
 };
 
 const PERMISSIVE_MAP_SCHEMA = { type: "object", additionalProperties: true };
+
+export class TaskIdInUseError extends Error {
+    problems: string[];
+
+    constructor(problems: string[]) {
+        super(`the flow names task ids that are in use:\n${problems.map(problem => `  ${problem}`).join("\n")}`);
+        this.name = "TaskIdInUseError";
+        this.problems = problems;
+    }
+}
 
 /**
  * Returns what {@link deploySemanticFlow} would do with the same flow and options, and writes
@@ -58,14 +69,19 @@ export function planSemanticFlowDeployment(
  * to the task list of its own runtime, under the task id the flow gives it. Each step is reported
  * through `onProgress` once it is on the synapse.
  *
- * Rejects at the first step that fails, with a message that names the step, the document or agent,
- * and the cause. The steps that succeeded before it stay in place.
+ * Rejects with a {@link TaskIdInUseError}, and writes nothing, when two agents share a task id or when
+ * a task id already has an entry on the task list of its agent's runtime. Otherwise rejects at the
+ * first step that fails, with a message that names the step, the document or agent, and the cause.
+ * The steps that succeeded before it stay in place.
  */
 export async function deploySemanticFlow(
     connection: FlowDeploymentConnection,
     flow: SemanticFlowExport,
     options: FlowDeploymentOptions = {}
 ): Promise<FlowDeploymentResult> {
+    const taskIdProblems = findTaskIdsInUse(connection, flow);
+    if (taskIdProblems.length > 0) throw new TaskIdInUseError(taskIdProblems);
+
     const reportProgress = options.onProgress ?? (() => undefined);
     const createdDocumentIds: string[] = [];
     const publishedEntries: PublishedTaskEntry[] = [];
@@ -85,6 +101,32 @@ export async function deploySemanticFlow(
     }
 
     return { agents: flow.agents.map(deployedAgent), createdDocumentIds, publishedEntries };
+}
+
+function findTaskIdsInUse(connection: FlowDeploymentConnection, flow: SemanticFlowExport): string[] {
+    const sharedTaskIdProblems = findSharedTaskIds(flow.agents)
+        .map(taskId => `task id ${taskId} is given to more than one agent`);
+    const listedTaskIdProblems = flow.agents
+        .filter(agent => isOnTaskList(connection.taskListFor(agent.runtime), agent.id))
+        .map(agent => `task id ${agent.id} of ${agent.name} is already on the ${agent.runtime} task list`);
+    return [...sharedTaskIdProblems, ...listedTaskIdProblems];
+}
+
+function findSharedTaskIds(agents: Agent[]): string[] {
+    const seenTaskIds = new Set<string>();
+    const sharedTaskIds = new Set<string>();
+    for (const agent of agents) {
+        if (seenTaskIds.has(agent.id)) sharedTaskIds.add(agent.id);
+        seenTaskIds.add(agent.id);
+    }
+    return Array.from(sharedTaskIds);
+}
+
+function isOnTaskList(taskList: FlowTaskList, taskId: string): boolean {
+    for (const entry of taskList.entries.values()) {
+        if (entry?.credential?.credentialSubject?.["task-id"] === taskId) return true;
+    }
+    return false;
 }
 
 function documentsToCreate(flow: SemanticFlowExport, options: FlowDeploymentOptions): FlowDocument[] {
@@ -168,6 +210,8 @@ async function startAgent(
                 ...optionalField("synapse_write_path", toSynapseWritePath(agent.outputLocation)),
                 ...optionalField("output_pump_root", agent.outputLocation?.outputPumpRoot),
                 ...(agent.datapointTraces ? { datapointTraces: true } : {}),
+                ...optionalField("input_field_mappings", toFieldMappings(agent.inputTranslationSchema)),
+                ...optionalField("output_field_mappings", toFieldMappings(agent.outputTranslationSchema)),
                 ...executeAfterField(options)
             }));
     });
@@ -226,6 +270,11 @@ function optionalField<FieldName extends string, FieldValue>(
 ): Partial<Record<FieldName, FieldValue>> {
     if (fieldValue === undefined) return {};
     return { [fieldName]: fieldValue } as Record<FieldName, FieldValue>;
+}
+
+function toFieldMappings(translationSchema: TranslationSchema): FieldMappings | undefined {
+    if (translationSchema.length === 0) return undefined;
+    return Object.fromEntries(translationSchema.map(entry => [entry.producerKey, entry.consumerKey]));
 }
 
 function toStandardInput(inputSource: InputSource | InputSource[] | null): object | undefined {

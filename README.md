@@ -159,6 +159,30 @@ Without it, the host takes the trace of the task's synapse input, or starts a ne
 credential. Each output of the continuous task that names no cause then starts its own trace, with a
 span link to the task-run span. A flow agent sets the same field as `"datapointTraces": true`.
 
+### Renaming fields (`input_field_mappings`, `output_field_mappings`)
+
+`startTask` accepts two maps of top-level field names, old name to new name, and signs them into the
+run-task credential:
+
+```ts
+await startTask({ taskID, taskList: nodeTaskList, input_field_mappings: { lat: "latitude" }, output_field_mappings: { out: "result" } });
+```
+
+The host renames the fields of each synapse input record before the agent reads it. It renames the
+fields of each output record after it checks the record against the output schema, and before it
+writes the record. A field that a map does not name keeps its name. A record that is not a JSON
+object does not change.
+
+`deploySemanticFlow` sends an agent's `inputTranslationSchema` as `input_field_mappings` and its
+`outputTranslationSchema` as `output_field_mappings`. Each `producerKey` is an old name, and each
+`consumerKey` is the new name.
+
+### Task ids in a flow
+
+`deploySemanticFlow` refuses a flow, and writes nothing, when two agents share a task id or when a
+task id already has an entry on the task list of its agent's runtime. The error is a
+`TaskIdInUseError`, and its `problems` list names each task id.
+
 ### Naming the root (`output_pump_root`)
 
 `output_pump_root` renames that text root. `startTask` and `install_and_launch` accept it and merge it

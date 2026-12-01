@@ -8,7 +8,7 @@ import * as Y from "yjs";
 import { v4 } from "uuid";
 import winston from 'winston';
 import { Sign } from "crypto";
-import { HostInfo, SignedTaskCredential, SignedTaskCredentialWrapper, SynapseWriteObject, TargetHostValidation, TrustGrantCredential, TrustGrantRequest } from "./types/shared.types";
+import { FieldMappings, HostInfo, SignedTaskCredential, SignedTaskCredentialWrapper, SynapseWriteObject, TargetHostValidation, TrustGrantCredential, TrustGrantRequest } from "./types/shared.types";
 import { signCredentialAs, SigningIdentity, signingIdentityFromVoltConfig, trustGrantKeyOf } from "./taskSigning.js";
 import { TaskMetadata } from "./types/config.types";
 import { PublishWireRequest, PublishWireResponse, Resource, SaveResourceRequest, Status, SubscribeWireResponse } from "./types/volt.types";
@@ -27,7 +27,7 @@ import { YArray } from "yjs/dist/src/internals";
 export * from "./types/flow.types.js";
 export { FLOW_EXPORT_SCHEMAS_BY_VERSION } from "./flow/flowSchema.js";
 export { FlowValidationError, validateSemanticFlow } from "./flow/flowValidation.js";
-export { deploySemanticFlow, planSemanticFlowDeployment } from "./flow/flowDeployment.js";
+export { deploySemanticFlow, planSemanticFlowDeployment, TaskIdInUseError } from "./flow/flowDeployment.js";
 export { watchForTaskListEntry, type ObservedTaskListEntry, type PublishedTaskAction } from "./flow/taskListEntryWatching.js";
 export {
     confirmTaskDelivery,
@@ -743,7 +743,7 @@ export async function installTask(
     writeFieldToSynapseSubdoc(voltClient, installArgs.taskID, { credential: taskVC }, installArgs.taskList.guid, mapname);
 }
 
-interface StartTaskInputArgs { taskID: string; taskList: Y.Doc; std_in?: object; cli_args?: string, continuous?: boolean, outer_output_pump_location?: string, output_pump_root?: string, synapse_write_path?: SynapseWriteObject, execute_after_timestamp_ms?: number, target_host?: string, validate_target_host?: boolean, rootDoc?: Y.Doc, traceparent?: string, datapointTraces?: boolean }
+interface StartTaskInputArgs { taskID: string; taskList: Y.Doc; std_in?: object; cli_args?: string, continuous?: boolean, outer_output_pump_location?: string, output_pump_root?: string, synapse_write_path?: SynapseWriteObject, execute_after_timestamp_ms?: number, target_host?: string, validate_target_host?: boolean, rootDoc?: Y.Doc, traceparent?: string, datapointTraces?: boolean, input_field_mappings?: FieldMappings, output_field_mappings?: FieldMappings }
 
 /**
  * @deprecated
@@ -784,6 +784,10 @@ export function startTask(taskID: string, taskList: Y.Doc, cli_args: string): Pr
  *
  * `datapointTraces` is experimental. With it, each output of a continuous task that names no cause
  * starts its own trace, so a trace follows one value rather than one task run.
+ *
+ * `input_field_mappings` and `output_field_mappings` map a top-level field name to a new name. The host
+ * renames the fields of each synapse input record before the agent reads it, and the fields of each
+ * output record before it writes it. Fields that a mapping does not name keep their names.
  * @param input_args - Object containing taskID, taskList, and optional std_in/cli_args/target host options.
  */
 export function startTask(input_args: StartTaskInputArgs): Promise<void>;
@@ -807,7 +811,7 @@ export async function startTask( //TODO: add in translation schemas somehow
     }
 
     // Handle new object signature
-    const { taskID, taskList: tl, std_in, cli_args: ca, continuous, outer_output_pump_location, output_pump_root, synapse_write_path, execute_after_timestamp_ms, traceparent, datapointTraces } = taskIDOrArgs;
+    const { taskID, taskList: tl, std_in, cli_args: ca, continuous, outer_output_pump_location, output_pump_root, synapse_write_path, execute_after_timestamp_ms, traceparent, datapointTraces, input_field_mappings, output_field_mappings } = taskIDOrArgs;
     let taskVC2: SignedTaskCredential;
     if (outer_output_pump_location) {
         logger.warn("This form of custom location will be deprecated once the volt schema issues are resolved, synapse_write_path is preferred and will be the primary future method.")
@@ -825,6 +829,8 @@ export async function startTask( //TODO: add in translation schemas somehow
         ...(execute_after_timestamp_ms ? { execute_after_timestamp_ms: execute_after_timestamp_ms } : {}),
         ...(traceparent ? { traceparent } : {}),
         ...(datapointTraces ? { datapointTraces: true } : {}),
+        ...(hasFieldMappings(input_field_mappings) ? { input_field_mappings } : {}),
+        ...(hasFieldMappings(output_field_mappings) ? { output_field_mappings } : {}),
         ...targetHostField
     };
 
@@ -839,6 +845,10 @@ export async function startTask( //TODO: add in translation schemas somehow
     }
 
     writeFieldToSynapseSubdoc(voltClient, v4(), { credential: taskVC2 }, tl.guid, mapname)
+}
+
+function hasFieldMappings(fieldMappings: FieldMappings | undefined): fieldMappings is FieldMappings {
+    return fieldMappings !== undefined && Object.keys(fieldMappings).length > 0;
 }
 
 /**

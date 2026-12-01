@@ -61,8 +61,12 @@ export interface SignedTaskCredential extends VerifiableCredential {
         target_host?: string;
         traceparent?: string;
         datapointTraces?: boolean;
+        input_field_mappings?: FieldMappings;
+        output_field_mappings?: FieldMappings;
     };
 }
+
+export type FieldMappings = Record<string, string>;
 
 /**
  * The outcome of checking a `target_host` against the `hostList` before publishing a targeted task.
