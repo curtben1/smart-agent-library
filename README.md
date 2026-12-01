@@ -104,12 +104,12 @@ if (outcome.status === "assigned") console.log(`running on ${outcome.assignment}
 Capacity is still enforced and there is no fallback host, which shapes what a stuck targeted task
 means:
 
-| Symptom                                          | Cause                                                                                    |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| Task sits with no owner indefinitely             | Target offline, unknown or wrong runtime — no other host will take it                    |
-| Task sits, target is healthy                     | Target is at its concurrency limit (default 1); it starts when a slot frees              |
-| Task silently ignored by every host              | `target_host` added after signing, or signed with the wrong key                           |
-| Follow-up `run-task` never executes              | Its install was never driven by the target host, so publish the install first or target the follow-up explicitly |
+| Symptom                              | Cause                                                                                                            |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Task sits with no owner indefinitely | Target offline, unknown or wrong runtime — no other host will take it                                            |
+| Task sits, target is healthy         | Target is at its concurrency limit (default 1); it starts when a slot frees                                      |
+| Task silently ignored by every host  | `target_host` added after signing, or signed with the wrong key                                                  |
+| Follow-up `run-task` never executes  | Its install was never driven by the target host, so publish the install first or target the follow-up explicitly |
 
 The first row is what the opt-in validation exists to catch. Since the default publish path checks
 nothing, `waitForTaskAssigned` or `validateTargetHost` are how you tell these apart after the fact.
