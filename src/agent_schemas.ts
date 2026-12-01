@@ -162,6 +162,18 @@ const TASK_LIST_SCHEMA = JSON.stringify({
                 description:
                   "Source JSON schema (used with translation_schema)",
               },
+              input_field_mappings: {
+                type: "object",
+                description:
+                  "Top-level field renames, old name to new name, applied to each synapse input record before the agent reads it (for run-task)",
+                additionalProperties: { type: "string" },
+              },
+              output_field_mappings: {
+                type: "object",
+                description:
+                  "Top-level field renames, old name to new name, applied to each output record before the host writes it (for run-task)",
+                additionalProperties: { type: "string" },
+              },
               outer_output_pump_location: {
                 type: "string",
                 description:
