@@ -162,6 +162,18 @@ const TASK_LIST_SCHEMA = JSON.stringify({
                 description:
                   "Source JSON schema (used with translation_schema)",
               },
+              input_field_mappings: {
+                type: "object",
+                description:
+                  "Top-level field renames, old name to new name, applied to each synapse input record before the agent reads it (for run-task)",
+                additionalProperties: { type: "string" },
+              },
+              output_field_mappings: {
+                type: "object",
+                description:
+                  "Top-level field renames, old name to new name, applied to each output record before the host writes it (for run-task)",
+                additionalProperties: { type: "string" },
+              },
               outer_output_pump_location: {
                 type: "string",
                 description:
@@ -223,6 +235,11 @@ const TASK_LIST_SCHEMA = JSON.stringify({
                 pattern: "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
                 description:
                   "W3C Trace Context traceparent of the trace this run joins (for run-task). Without it the host takes the trace of the task's synapse input, or starts a new trace",
+              },
+              datapointTraces: {
+                type: "boolean",
+                description:
+                  "Experimental (for run-task). When true, each output of a continuous task that names no cause starts its own trace, linked to the task run",
               },
             },
             required: ["task-id", "action"],

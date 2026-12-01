@@ -104,12 +104,12 @@ if (outcome.status === "assigned") console.log(`running on ${outcome.assignment}
 Capacity is still enforced and there is no fallback host, which shapes what a stuck targeted task
 means:
 
-| Symptom                                          | Cause                                                                                    |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| Task sits with no owner indefinitely             | Target offline, unknown or wrong runtime — no other host will take it                    |
-| Task sits, target is healthy                     | Target is at its concurrency limit (default 1); it starts when a slot frees              |
-| Task silently ignored by every host              | `target_host` added after signing, or signed with the wrong key                           |
-| Follow-up `run-task` never executes              | Its install was never driven by the target host, so publish the install first or target the follow-up explicitly |
+| Symptom                              | Cause                                                                                                            |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Task sits with no owner indefinitely | Target offline, unknown or wrong runtime — no other host will take it                                            |
+| Task sits, target is healthy         | Target is at its concurrency limit (default 1); it starts when a slot frees                                      |
+| Task silently ignored by every host  | `target_host` added after signing, or signed with the wrong key                                                  |
+| Follow-up `run-task` never executes  | Its install was never driven by the target host, so publish the install first or target the follow-up explicitly |
 
 The first row is what the opt-in validation exists to catch. Since the default publish path checks
 nothing, `waitForTaskAssigned` or `validateTargetHost` are how you tell these apart after the fact.
@@ -152,6 +152,36 @@ await startTask({ taskID, taskList: nodeTaskList, traceparent: "00-4bf92f3577b34
 ```
 
 Without it, the host takes the trace of the task's synapse input, or starts a new trace.
+
+### One trace for each value (`datapointTraces`, experimental)
+
+`startTask({ ..., datapointTraces: true })` signs `datapointTraces: true` into the run-task
+credential. Each output of the continuous task that names no cause then starts its own trace, with a
+span link to the task-run span. A flow agent sets the same field as `"datapointTraces": true`.
+
+### Renaming fields (`input_field_mappings`, `output_field_mappings`)
+
+`startTask` accepts two maps of top-level field names, old name to new name, and signs them into the
+run-task credential:
+
+```ts
+await startTask({ taskID, taskList: nodeTaskList, input_field_mappings: { lat: "latitude" }, output_field_mappings: { out: "result" } });
+```
+
+The host renames the fields of each synapse input record before the agent reads it. It renames the
+fields of each output record after it checks the record against the output schema, and before it
+writes the record. A field that a map does not name keeps its name. A record that is not a JSON
+object does not change.
+
+`deploySemanticFlow` sends an agent's `inputTranslationSchema` as `input_field_mappings` and its
+`outputTranslationSchema` as `output_field_mappings`. Each `producerKey` is an old name, and each
+`consumerKey` is the new name.
+
+### Task ids in a flow
+
+`deploySemanticFlow` refuses a flow, and writes nothing, when two agents share a task id or when a
+task id already has an entry on the task list of its agent's runtime. The error is a
+`TaskIdInUseError`, and its `problems` list names each task id.
 
 ### Naming the root (`output_pump_root`)
 
