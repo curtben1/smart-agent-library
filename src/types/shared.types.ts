@@ -26,6 +26,20 @@ export interface SynapseWriteObject {
     additional_parse_options?: SynapseWriteAdditionalParseOptions;
 }
 
+/** A file in the task's drive that the host places at `$AFW_TASK_FILES/<name>` before the run starts. */
+export interface SuppliedTaskFile {
+    drivePath: string;
+    name: string;
+}
+
+/** The Volt Drive files of one run: files to supply, task-folder globs to copy live, and the post-mortem copy. */
+export interface TaskFiles {
+    drive: string;
+    supply?: SuppliedTaskFile[];
+    watch?: string[];
+    postmortem?: boolean;
+}
+
 export interface TrustGrantCredential extends VerifiableCredential {
     credentialSubject: {
         "issuer-did": string;
@@ -63,6 +77,7 @@ export interface SignedTaskCredential extends VerifiableCredential {
         datapointTraces?: boolean;
         input_field_mappings?: FieldMappings;
         output_field_mappings?: FieldMappings;
+        files?: TaskFiles;
     };
 }
 

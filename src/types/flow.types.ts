@@ -1,5 +1,6 @@
 import type * as Y from "yjs";
 import type { PublishedTaskEntry } from "../delivery/taskDelivery.js";
+import type { TaskFiles } from "./shared.types.js";
 
 export type AgentRuntime = "node" | "python";
 
@@ -78,6 +79,7 @@ export interface Agent {
     inputTranslationSchema: TranslationSchema;
     outputTranslationSchema: TranslationSchema;
     datapointTraces?: boolean;
+    files?: TaskFiles;
 }
 
 export interface SemanticFlowExport {

@@ -177,6 +177,34 @@ object does not change.
 `outputTranslationSchema` as `output_field_mappings`. Each `producerKey` is an old name, and each
 `consumerKey` is the new name.
 
+### Task files on a Volt Drive (`files`)
+
+`startTask` accepts `files`, which names a Volt Drive for the run, and signs it into the run-task
+credential:
+
+```ts
+await startTask({
+    taskID,
+    taskList: nodeTaskList,
+    files: {
+        drive: "@my-drive",
+        supply: [{ drivePath: "inputs/config.json", name: "config.json" }],
+        watch: ["files/**", "logs/*.log"],
+        postmortem: true
+    }
+});
+```
+
+- Before the agent starts, the host copies each `supply` file from the drive to
+  `$AFW_TASK_FILES/<name>`. `AFW_TASK_FILES` is the `files` folder of the task folder.
+- While the agent runs, the host copies each task-folder file that matches a `watch` glob to
+  `tasks/<task-id>/live/` in the drive. The globs are relative to the task folder. `**` is the whole
+  task folder.
+- When the run ends, the host copies the task folder to `tasks/<task-id>/postmortem/task/`, with
+  `run.json`, `stdout.txt` and `stderr.txt`. Set `postmortem: false` to stop this copy.
+
+The host's identity needs write access to the drive. A flow agent sets the same object as `"files"`.
+
 ### Task ids in a flow
 
 `deploySemanticFlow` refuses a flow, and writes nothing, when two agents share a task id or when a

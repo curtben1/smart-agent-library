@@ -8,7 +8,7 @@ import * as Y from "yjs";
 import { v4 } from "uuid";
 import winston from 'winston';
 import { Sign } from "crypto";
-import { FieldMappings, HostInfo, SignedTaskCredential, SignedTaskCredentialWrapper, SynapseWriteObject, TargetHostValidation, TrustGrantCredential, TrustGrantRequest } from "./types/shared.types";
+import { FieldMappings, HostInfo, SignedTaskCredential, SignedTaskCredentialWrapper, SynapseWriteObject, TargetHostValidation, TaskFiles, TrustGrantCredential, TrustGrantRequest } from "./types/shared.types";
 import { signCredentialAs, SigningIdentity, signingIdentityFromVoltConfig, trustGrantKeyOf } from "./taskSigning.js";
 import { TaskMetadata } from "./types/config.types";
 import { PublishWireRequest, PublishWireResponse, Resource, SaveResourceRequest, Status, SubscribeWireResponse } from "./types/volt.types";
@@ -63,7 +63,7 @@ export {
 } from "./delivery/activeVoltSelection.js";
 export { waitWithDeadline, type WaitReporter } from "./delivery/deadline.js";
 export { readTaskLedgerProgress, type TaskClaim, type TaskEndState, type TaskLedgerProgress } from "./delivery/taskLedgerProgress.js";
-export type { TrustGrantCredential, TrustGrantRequest } from "./types/shared.types.js";
+export type { SuppliedTaskFile, TaskFiles, TrustGrantCredential, TrustGrantRequest } from "./types/shared.types.js";
 export { readPublicSigningIdentity, trustGrantKeyOf, type PublicSigningIdentity } from "./taskSigning.js";
 
 const mapname = "GENERIC_MAP_NAME";
@@ -743,7 +743,7 @@ export async function installTask(
     writeFieldToSynapseSubdoc(voltClient, installArgs.taskID, { credential: taskVC }, installArgs.taskList.guid, mapname);
 }
 
-interface StartTaskInputArgs { taskID: string; taskList: Y.Doc; std_in?: object; cli_args?: string, continuous?: boolean, outer_output_pump_location?: string, output_pump_root?: string, synapse_write_path?: SynapseWriteObject, execute_after_timestamp_ms?: number, target_host?: string, validate_target_host?: boolean, rootDoc?: Y.Doc, traceparent?: string, datapointTraces?: boolean, input_field_mappings?: FieldMappings, output_field_mappings?: FieldMappings }
+interface StartTaskInputArgs { taskID: string; taskList: Y.Doc; std_in?: object; cli_args?: string, continuous?: boolean, outer_output_pump_location?: string, output_pump_root?: string, synapse_write_path?: SynapseWriteObject, execute_after_timestamp_ms?: number, target_host?: string, validate_target_host?: boolean, rootDoc?: Y.Doc, traceparent?: string, datapointTraces?: boolean, input_field_mappings?: FieldMappings, output_field_mappings?: FieldMappings, files?: TaskFiles }
 
 /**
  * @deprecated
@@ -788,6 +788,12 @@ export function startTask(taskID: string, taskList: Y.Doc, cli_args: string): Pr
  * `input_field_mappings` and `output_field_mappings` map a top-level field name to a new name. The host
  * renames the fields of each synapse input record before the agent reads it, and the fields of each
  * output record before it writes it. Fields that a mapping does not name keep their names.
+ *
+ * `files` names a Volt Drive for the run. The host copies each `supply` file from the drive to
+ * `$AFW_TASK_FILES/<name>` before the agent starts, copies the task-folder files that match a `watch`
+ * glob to `tasks/<task-id>/live/` while the agent runs, and copies the task folder to
+ * `tasks/<task-id>/postmortem/` when the run ends, unless `postmortem` is false. The host's identity
+ * needs write access to the drive.
  * @param input_args - Object containing taskID, taskList, and optional std_in/cli_args/target host options.
  */
 export function startTask(input_args: StartTaskInputArgs): Promise<void>;
@@ -811,7 +817,7 @@ export async function startTask( //TODO: add in translation schemas somehow
     }
 
     // Handle new object signature
-    const { taskID, taskList: tl, std_in, cli_args: ca, continuous, outer_output_pump_location, output_pump_root, synapse_write_path, execute_after_timestamp_ms, traceparent, datapointTraces, input_field_mappings, output_field_mappings } = taskIDOrArgs;
+    const { taskID, taskList: tl, std_in, cli_args: ca, continuous, outer_output_pump_location, output_pump_root, synapse_write_path, execute_after_timestamp_ms, traceparent, datapointTraces, input_field_mappings, output_field_mappings, files } = taskIDOrArgs;
     let taskVC2: SignedTaskCredential;
     if (outer_output_pump_location) {
         logger.warn("This form of custom location will be deprecated once the volt schema issues are resolved, synapse_write_path is preferred and will be the primary future method.")
@@ -831,6 +837,7 @@ export async function startTask( //TODO: add in translation schemas somehow
         ...(datapointTraces ? { datapointTraces: true } : {}),
         ...(hasFieldMappings(input_field_mappings) ? { input_field_mappings } : {}),
         ...(hasFieldMappings(output_field_mappings) ? { output_field_mappings } : {}),
+        ...(files ? { files } : {}),
         ...targetHostField
     };
 

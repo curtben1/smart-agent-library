@@ -83,6 +83,29 @@ const OUTPUT_LOCATION_SCHEMA = {
     }
 };
 
+const TASK_FILES_SCHEMA = {
+    type: "object",
+    required: ["drive"],
+    additionalProperties: false,
+    properties: {
+        drive: { type: "string", minLength: 1 },
+        supply: {
+            type: "array",
+            items: {
+                type: "object",
+                required: ["drivePath", "name"],
+                additionalProperties: false,
+                properties: {
+                    drivePath: { type: "string", minLength: 1 },
+                    name: { type: "string", pattern: "^(?!\\.\\.?$)[^/\\\\]+$" }
+                }
+            }
+        },
+        watch: { type: "array", items: { type: "string", minLength: 1 } },
+        postmortem: { type: "boolean" }
+    }
+};
+
 const AGENT_FIELDS_EVERY_VERSION_DECLARES = [
     "name",
     "runtime",
@@ -102,6 +125,7 @@ const AGENT_SCHEMA = {
         runtime: { enum: ["node", "python"] },
         executionMode: { enum: ["continuous", "oneShot"] },
         datapointTraces: { type: "boolean" },
+        files: TASK_FILES_SCHEMA,
         marketplaceLink: { type: "string", minLength: 1 },
         inputSource: {
             oneOf: [
