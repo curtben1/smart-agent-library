@@ -212,6 +212,7 @@ async function startAgent(
                 ...(agent.datapointTraces ? { datapointTraces: true } : {}),
                 ...optionalField("input_field_mappings", toFieldMappings(agent.inputTranslationSchema)),
                 ...optionalField("output_field_mappings", toFieldMappings(agent.outputTranslationSchema)),
+                ...optionalField("files", agent.files),
                 ...executeAfterField(options)
             }));
     });

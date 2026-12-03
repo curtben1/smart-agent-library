@@ -241,6 +241,44 @@ const TASK_LIST_SCHEMA = JSON.stringify({
                 description:
                   "Experimental (for run-task). When true, each output of a continuous task that names no cause starts its own trace, linked to the task run",
               },
+              files: {
+                type: "object",
+                description:
+                  "Volt Drive files of the run (for run-task): files the host places in $AFW_TASK_FILES, task-folder globs it copies live to tasks/<task-id>/live/, and the post-mortem copy at tasks/<task-id>/postmortem/",
+                properties: {
+                  drive: {
+                    type: "string",
+                    description: "Synapse id or @alias of the Volt Drive",
+                  },
+                  supply: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        drivePath: { type: "string", description: "Path of the file in the drive" },
+                        name: {
+                          type: "string",
+                          pattern: "^[^/\\\\]+$",
+                          description: "File name under $AFW_TASK_FILES",
+                        },
+                      },
+                      required: ["drivePath", "name"],
+                      additionalProperties: false,
+                    },
+                  },
+                  watch: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "Globs relative to the task folder whose files the host copies live. ** is the whole task folder",
+                  },
+                  postmortem: {
+                    type: "boolean",
+                    description: "Copy the task folder to the drive when the run ends. Defaults to true",
+                  },
+                },
+                required: ["drive"],
+                additionalProperties: false,
+              },
             },
             required: ["task-id", "action"],
             additionalProperties: true,
